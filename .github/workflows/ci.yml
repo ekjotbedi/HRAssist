@@ -1,0 +1,44 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: hr
+          MYSQL_DATABASE: hr
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -phr"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: ruff check .
+      - name: Tests on SQLite
+        run: python -m pytest -q
+      - name: Tests on MySQL
+        run: python -m pytest -q
+        env:
+          DATABASE_URL: mysql+pymysql://root:hr@127.0.0.1:3306/hr
+      - name: Check that answers have not got worse
+        run: |
+          python -m hrassist.generate
+          python -m hrassist.etl
+          python -m hrassist.evaluate

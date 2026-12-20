@@ -1,0 +1,44 @@
+name: Evaluate with a language model
+
+# Runs every Monday, after each push to main, and on demand from the Actions tab.
+on:
+  schedule:
+    - cron: "17 11 * * 1"
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  LLM_URL: http://localhost:11434/v1
+  LLM_MODEL: qwen2.5:3b
+
+jobs:
+  evaluate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Start a free model with Ollama
+        run: |
+          curl -fsSL https://ollama.com/install.sh | sh
+          curl --silent --retry 20 --retry-delay 2 --retry-connrefused http://localhost:11434 || (ollama serve & sleep 5)
+          ollama pull "$LLM_MODEL"
+      - run: python -m hrassist.generate
+      - run: python -m hrassist.etl
+      - run: python -m hrassist.evaluate
+      - name: Publish the report
+        if: always()
+        run: cat data/evaluation.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evaluation
+          path: data/evaluation.*

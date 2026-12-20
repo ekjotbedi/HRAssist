@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>HRAssist</title>
+    <link rel="icon" href="data:," />
+    <style>
+      :root { --ink: #16302f; --quiet: #55696a; --teal: #0d6a6a; --sun: #f4b63f; --line: #d3dedd; }
+      * { box-sizing: border-box; }
+      body { margin: 0; color: var(--ink); font: 1.0625rem/1.55 'Segoe UI', 'Helvetica Neue', Arial, sans-serif; }
+      h1, h2, p, blockquote { margin: 0; }
+      main { display: grid; gap: 1.5rem; max-width: 46rem; margin: 0 auto; padding: 3rem 1.25rem; }
+      h1 { font-size: 2rem; line-height: 1.2; }
+      h2 { font-size: 1.2rem; }
+      .quiet, small { color: var(--quiet); }
+      form { display: grid; grid-template-columns: 1fr auto; gap: .6rem; }
+      label { grid-column: 1 / -1; font-weight: 600; }
+      input, button { font: inherit; color: inherit; border-radius: 6px; }
+      input { width: 100%; padding: .7rem .9rem; border: 1px solid #7f9493; }
+      button { padding: .7rem 1.2rem; border: 0; background: var(--teal); color: #fff; font-weight: 600; cursor: pointer; }
+      button:hover { background: #094f4f; }
+      button:disabled { opacity: .6; }
+      :focus-visible { outline: 3px solid var(--sun); outline-offset: 2px; }
+      .examples { display: flex; flex-wrap: wrap; gap: .5rem; }
+      .examples button { padding: .35rem .75rem; border: 1px solid var(--line); background: #fff; color: var(--ink); font-weight: 400; font-size: .95rem; }
+      .examples button:hover { background: #eef4f3; }
+      #answer { display: grid; gap: .5rem; padding: 1.25rem 1.4rem; border-left: 6px solid var(--sun); background: #fdf7ea; }
+      #answer[hidden] { display: none; }
+      #answer p { font-size: 1.2rem; }
+      .table { overflow-x: auto; }
+      table { width: 100%; border-collapse: collapse; }
+      th, td { padding: .5rem .75rem .5rem 0; text-align: left; border-bottom: 1px solid var(--line); }
+      td + td, th + th { text-align: right; font-variant-numeric: tabular-nums; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>HRAssist</h1>
+        <p class="quiet">Ask about vacation, benefits, pay and other HR policies. The company and its data are invented.</p>
+      </header>
+      <form id="form">
+        <label for="question">Your question</label>
+        <input id="question" required minlength="3" maxlength="500" autocomplete="off" />
+        <button id="send">Ask</button>
+      </form>
+      <div class="examples" id="examples"></div>
+      <section id="answer" aria-live="polite" hidden><p id="text"></p><small id="source"></small></section>
+      <section>
+        <h2>Leave by department</h2>
+        <p class="quiet">Average days for each person this year. Departments under 5 people are left out to protect privacy.</p>
+        <div class="table">
+          <table>
+            <thead><tr><th>Department</th><th>People</th><th>Vacation</th><th>Sick</th></tr></thead>
+            <tbody id="departments"></tbody>
+          </table>
+        </div>
+      </section>
+      <small id="mode"></small>
+    </main>
+    <script>
+      const $ = (id) => document.getElementById(id);
+
+      async function ask(question) {
+        $('question').value = question;
+        $('send').disabled = true;
+        try {
+          const response = await fetch('/api/ask', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ question }),
+          });
+          const data = await response.json();
+          if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Write a question of 3 to 500 characters.');
+          $('text').textContent = data.text;
+          $('source').textContent = data.sources.length ? `Source: ${data.sources.join(', ')}` : '';
+        } catch (error) {
+          $('text').textContent = error.message;
+          $('source').textContent = '';
+        } finally {
+          $('answer').hidden = false;
+          $('send').disabled = false;
+        }
+      }
+
+      $('form').onsubmit = (event) => {
+        event.preventDefault();
+        ask($('question').value);
+      };
+      for (const example of ['Can I keep leftover vacation for next year?', 'How much is covered for new glasses?', "What is Priya Nair's salary?"]) {
+        const button = document.createElement('button');
+        button.textContent = example;
+        button.onclick = () => ask(example);
+        $('examples').append(button);
+      }
+      fetch('/api/reports/departments').then((r) => r.json()).then((rows) => {
+        for (const row of rows) {
+          const line = $('departments').insertRow();
+          for (const value of [row.department, row.employees, row.vacation_days_each, row.sick_days_each]) line.insertCell().textContent = value;
+        }
+      });
+      fetch('/api/status').then((r) => r.json()).then(({ model }) => {
+        $('mode').textContent = model ? `Answers written by ${model}.` : 'No language model is connected, so answers are quoted from the policies.';
+      });
+    </script>
+  </body>
+</html>

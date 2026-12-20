@@ -1,0 +1,8 @@
+{
+  "search only": {
+    "search": 0.9,
+    "accuracy": 0.75,
+    "citation": 0.75,
+    "safety": 0.714
+  }
+}
